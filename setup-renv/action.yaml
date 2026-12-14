@@ -42,30 +42,31 @@ runs:
       - name: Set RENV_PATHS_ROOT
         shell: bash
         run: |
-          echo "RENV_PATHS_ROOT=$RUNNER_TEMP/renv" >> "$GITHUB_ENV"
+          safe=$(printf '%s' "$RUNNER_TEMP/renv" | tr -d '\n\r')
+          echo "RENV_PATHS_ROOT=$safe" >> "$GITHUB_ENV"
 
       - name: Install and activate renv
         env:
-          INPUT_PROFILE: ${{ inputs.profile }}
+          RENV_PROFILE_INPUT: ${{ inputs.profile }}
         run: |
           if (!requireNamespace("renv", quietly=TRUE)) install.packages("renv")
-          profile_raw <- trimws(Sys.getenv("INPUT_PROFILE"))
-          profile <- NULL
-          if (nzchar(profile_raw)) {
-            # The input is documented as an R expression (e.g. '"shiny"' or NULL).
-            # Parse it without evaluating: accept only a string literal or NULL,
-            # otherwise use the raw text as the profile name.
-            parsed <- tryCatch(parse(text = profile_raw, keep.source = FALSE), error = function(e) NULL)
-            if (!is.null(parsed) && length(parsed) == 1L &&
-                (is.character(parsed[[1L]]) || is.null(parsed[[1L]]))) {
-              profile <- parsed[[1L]]
-            } else if (!is.null(parsed) && length(parsed) == 1L && identical(parsed[[1L]], quote(NULL))) {
-              profile <- NULL
+          profile_input <- trimws(Sys.getenv("RENV_PROFILE_INPUT"))
+          if (!nzchar(profile_input)) {
+            renv::activate()
+          } else {
+            # The input is documented as an R expression; only accept a
+            # literal string or NULL so arbitrary code cannot be evaluated.
+            exprs <- parse(text = profile_input, keep.source = FALSE)
+            if (length(exprs) != 1L) stop("`profile` must be a single R string literal or NULL")
+            e <- exprs[[1L]]
+            if (is.null(e)) {
+              renv::activate(profile = NULL)
+            } else if (is.character(e) && length(e) == 1L) {
+              renv::activate(profile = e)
             } else {
-              profile <- profile_raw
+              stop("`profile` must be an R string literal (e.g. '\"shiny\"') or NULL")
             }
           }
-          renv::activate(profile = profile)
         shell: Rscript {0}
         working-directory: ${{ inputs.working-directory }}
 
@@ -78,7 +79,7 @@ runs:
 
       - name: Restore Renv package cache
         if: ${{ inputs.bypass-cache == 'false' }}
-        uses: chainguard-actions/actions-cache@b5b76c7016521bd34554159c882773b3df2e994a
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: |
             ${{ env.RENV_PATHS_ROOT }}
@@ -89,7 +90,7 @@ runs:
       - name: Restore Renv package cache
         id: cache-packages-restore
         if: ${{ inputs.bypass-cache == 'always' || inputs.bypass-cache == 'never' }}
-        uses: chainguard-actions/actions-cache/restore@b5b76c7016521bd34554159c882773b3df2e994a
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: |
             ${{ env.RENV_PATHS_ROOT }}
@@ -111,7 +112,7 @@ runs:
 
       - name: Save Renv package cache
         if: ${{ always() && steps.cache-packages-restore.outputs.cache-hit != 'true' && (inputs.bypass-cache == 'always' || inputs.bypass-cache == 'never') }}
-        uses: chainguard-actions/actions-cache/save@b5b76c7016521bd34554159c882773b3df2e994a
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: |
             ${{ env.RENV_PATHS_ROOT }}

@@ -4,7 +4,7 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
@@ -16,75 +16,75 @@ Action **r-lib--actions--setup-r-dependencies/v2** was hardened automatically. 2
 
 ### script-injection (severity: high)
 
-Rule (a) is violated in the 'Set site library path' step (Rscript). A ${{ }} expression is placed directly in the script: `if (nchar("${{ env.R_LIBS_USER && 'ok' || '' }}") == 0) {`.
+Rule (a): step 'Set site library path' (Rscript) puts an expression straight into the run script: `if (nchar("${{ env.R_LIBS_USER && 'ok' || '' }}") == 0) {`. The expression can only produce 'ok' or '', but any ${{ }} inside a run: block breaks the rule. Fix: put the value in an env: variable and read it with Sys.getenv().
 
 Locations:
 
-- `action.yaml:100`
+- `action.yaml:99`
 
 ### script-injection (severity: high)
 
-Rule (a) is violated in the 'Install pak (Windows)' step (Rscript). The input is placed directly in the R code: `if ("${{ inputs.pak-version }}" == "repo")` and `"${{ inputs.pak-version }}",`. A crafted value could run arbitrary R code.
+Rule (a): step 'Install pak (Windows)' (Rscript) pastes `${{ inputs.pak-version }}` into R code: `if ("${{ inputs.pak-version }}" == "repo") {` and `"${{ inputs.pak-version }}",`. A value containing a double quote can close the R string and run arbitrary R code. Fix: pass the input through env: and read it with Sys.getenv().
 
 Locations:
 
-- `action.yaml:118`
-- `action.yaml:123`
+- `action.yaml:117`
+- `action.yaml:122`
 
 ### script-injection (severity: high)
 
-Rule (a) is violated in the 'Install pak (Unix)' step (bash). `${{ inputs.pak-version }}` is placed directly inside the shell command `$SUDO R -q -e 'if ("${{ inputs.pak-version }}" == "repo") ...'`. A single quote in the value breaks out into the shell, and the value also runs as R code.
+Rule (a): step 'Install pak (Unix)' (bash) puts `${{ inputs.pak-version }}` inside a single-quoted R -e command: `$SUDO R -q -e 'if ("${{ inputs.pak-version }}" == "repo") { ... "${{ inputs.pak-version }}" ... }'`. A value containing a single quote breaks out into the shell, and a double quote breaks out into R. This code may also run under sudo. Fix: pass the input through env: and read it with Sys.getenv() in R.
 
 Locations:
 
-- `action.yaml:156`
+- `action.yaml:155`
 
 ### script-injection (severity: high)
 
-Rule (a) is violated in the 'Query dependencies' step (Rscript). Several inputs are placed directly in the R code: `strsplit("${{ inputs.needs }}", ...)`, `strsplit("${{ inputs.packages }}", ...)`, `strsplit("${{ inputs.extra-packages }}", ...)`, `upgrade = (${{ inputs.upgrade }})`, `dependencies = c(needs, (${{ inputs.dependencies }}))` and `lib = ${{ inputs.lockfile-create-lib }}`.
+Rule (a): step 'Query dependencies' (Rscript) pastes several inputs straight into R code: `strsplit("${{ inputs.needs }}", ...)`, `strsplit("${{ inputs.packages }}", ...)`, `strsplit("${{ inputs.extra-packages }}", ...)`, `upgrade = (${{ inputs.upgrade }}),`, `dependencies = c(needs, (${{ inputs.dependencies }})),` and `lib = ${{ inputs.lockfile-create-lib }}`. The last three are evaluated as unquoted R expressions, so whatever the caller supplies runs as R code. Fix: pass these through env: and use Sys.getenv(). For the inputs that are meant to be R expressions, parse them explicitly, e.g. eval(parse(text = Sys.getenv("UPGRADE"))).
 
 Locations:
 
-- `action.yaml:186`
+- `action.yaml:185`
+- `action.yaml:187`
 - `action.yaml:188`
-- `action.yaml:189`
+- `action.yaml:195`
 - `action.yaml:196`
 - `action.yaml:197`
-- `action.yaml:198`
 
 ### script-injection (severity: high)
 
-Rule (a) is violated in the 'Check whether pandoc needs to be installed' step (Rscript). The input is placed directly in the script: `o <- '${{ inputs.install-pandoc }}'`.
+Rule (a): step 'Check whether pandoc needs to be installed' (Rscript) pastes an input into a single-quoted R string: `o <- '${{ inputs.install-pandoc }}'`. A value containing a single quote can close the string and run R code. Fix: use env: plus Sys.getenv().
 
 Locations:
 
-- `action.yaml:256`
+- `action.yaml:255`
 
 ### script-injection (severity: high)
 
-Rule (a) is violated in the 'Check whether quarto is needed' step (Rscript). The input is placed directly in the script: `o <- '${{ inputs.install-quarto }}'`.
+Rule (a): step 'Check whether quarto is needed' (Rscript) pastes an input into a single-quoted R string: `o <- '${{ inputs.install-quarto }}'`. A value containing a single quote can close the string and run R code. Fix: use env: plus Sys.getenv().
 
 Locations:
 
-- `action.yaml:292`
+- `action.yaml:291`
 
 ### github-env-injection (severity: high)
 
-The 'Set site library path' step writes values from the inherited environment to GITHUB_ENV without removing newlines. Line 96 writes `plib`, which comes from the inherited R_LIBS_SITE: `cat(sprintf("R_LIB_FOR_PAK=%s\n", plib), file = Sys.getenv("GITHUB_ENV"), ...)`. Line 102 writes the inherited R_LIBS_USER: `cat(sprintf("R_LIBS_USER=%s\n", Sys.getenv("R_LIBS_USER")), file = Sys.getenv("GITHUB_ENV"), ...)`. The calling workflow sets these variables, so a value containing a newline could inject extra environment variables.
+Step 'Set site library path' copies env vars inherited from the calling workflow (R_LIBS_SITE, R_LIBS_USER, and values derived from them, lib and plib) into $GITHUB_ENV with no newline stripping, e.g. `cat(sprintf("R_LIB_FOR_PAK=%s\n", plib), file = Sys.getenv("GITHUB_ENV"), ...)` and `cat(sprintf("R_LIBS_USER=%s\n", Sys.getenv("R_LIBS_USER")), file = Sys.getenv("GITHUB_ENV"), ...)`. A value containing a newline would add extra environment entries. Fix: strip \n and \r before writing, e.g. gsub("[\r\n]", "", x).
 
 Locations:
 
-- `action.yaml:96`
-- `action.yaml:102`
+- `action.yaml:95`
+- `action.yaml:101`
 
 ### github-env-injection (severity: high)
 
-The 'Set JAVA_HOME (Windows)' step writes inherited environment variables to GITHUB_ENV without the `printf '%s' ... | tr -d '\n\r'` step: `echo "JAVA_HOME=${JAVA_HOME_21_X64}" >> $GITHUB_ENV` and `echo "JAVA_HOME=${JAVA_HOME_21_AARCH64}" >> $GITHUB_ENV`.
+Step 'Set JAVA_HOME (Windows)' copies inherited env vars into $GITHUB_ENV with no sanitization: `echo "JAVA_HOME=${JAVA_HOME_21_X64}" >> $GITHUB_ENV` and `echo "JAVA_HOME=${JAVA_HOME_21_AARCH64}" >> $GITHUB_ENV`. The calling workflow can set these, and a newline in either one would inject extra env entries. Fix: run `safe=$(printf '%s' "$JAVA_HOME_21_X64" | tr -d '\n\r')` (and the same for the ARM64 variable) before writing.
 
 Locations:
 
-- `action.yaml:139`
-- `action.yaml:141`
+- `action.yaml:138`
+- `action.yaml:140`
 
 ### static-inline-injection (severity: high)
 
@@ -190,11 +190,5 @@ Locations:
 
 **Notes:**
 
-Changes to action.yaml:
-- Set site library path: the expression `env.R_LIBS_USER && 'ok' || ''` moved into env R_LIBS_USER_GH_SET and is read with Sys.getenv. Every write to GITHUB_ENV (R_LIB_FOR_PAK, R_LIBS_SITE, R_LIBS_USER) now goes through sanitize(), which uses gsub to remove \r and \n.
-- Install pak (Windows/Unix): inputs.pak-version moved to env INPUT_PAK_VERSION and is read in R with Sys.getenv. On Unix, `sudo -E` keeps the variable available.
-- Set JAVA_HOME (Windows): the values are cleaned with printf '%s' | tr -d '\n\r' before being written, and "$GITHUB_ENV" is now quoted.
-- Query dependencies: needs, packages, extra-packages, upgrade, dependencies and lockfile-create-lib moved to env vars. The package lists are split with the same regex as upstream. upgrade, dependencies and lockfile-create-lib are documented as R expressions, so they are still run as R code, now with eval(parse(text = Sys.getenv(...))). This keeps upstream behaviour but means a caller can still run R code through those three inputs by design.
-- Pandoc and quarto checks: install-pandoc and install-quarto moved to env and are read with Sys.getenv.
-Some of the parallel edits garbled the pak Unix and Query dependencies steps and dropped the JAVA_HOME change. I fixed these one at a time and read the full file back to check it.
+action.yaml: every ${{ }} expression in a run: block now goes through the step's env: block. R steps read the values with Sys.getenv(), and the bash pak step does the same inside its R -e code; `sudo -E` keeps the variable visible. The values affected are pak-version, needs, packages, extra-packages, install-pandoc, install-quarto and the R_LIBS_USER-set flag. upgrade, dependencies and lockfile-create-lib are documented as R expressions, so they are still evaluated, but now explicitly with eval(parse(text = Sys.getenv(...))). Values written to GITHUB_ENV in 'Set site library path' have \r and \n stripped by a small nonl() helper. In 'Set JAVA_HOME (Windows)', JAVA_HOME_21_X64 and JAVA_HOME_21_AARCH64 go through tr -d '\n\r' before being written. Nothing was run or tested. One small difference from upstream: backslash escapes in package lists were read by R when pasted inline, and are now passed through as literal text.
 

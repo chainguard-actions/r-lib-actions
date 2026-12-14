@@ -62,17 +62,20 @@ runs:
         cat("LOGNAME=", Sys.info()[["user"]], "\n", sep = "", file = Sys.getenv("GITHUB_ENV"), append = TRUE)
         if (Sys.getenv("_R_CHECK_FORCE_SUGGESTS_", "") == "") Sys.setenv("_R_CHECK_FORCE_SUGGESTS_" = "false")
         if (Sys.getenv("_R_CHECK_CRAN_INCOMING_", "") == "") Sys.setenv("_R_CHECK_CRAN_INCOMING_" = "false")
-        .input_expr <- function(name) eval(parse(text = paste0("(", Sys.getenv(name), "\n)"))[[1]], envir = globalenv())
-        .check_dir <- .input_expr("INPUT_CHECK_DIR")
+        # The inputs below are documented as R expressions (e.g. 'c("--no-manual", "--as-cran")'),
+        # so they are intentionally parsed and evaluated as R code, read from env vars rather
+        # than being spliced into this script's source text.
+        .eval_input <- function(name) eval(parse(text = Sys.getenv(name)), envir = globalenv())
+        .check_dir <- .eval_input("INPUT_CHECK_DIR")
         .check_dir_path <- gsub("[\r\n]", "", file.path(getwd(), .check_dir))
         cat("check-dir-path=", .check_dir_path, "\n", file = Sys.getenv("GITHUB_OUTPUT"), sep = "", append = TRUE)
-        check_results <- rcmdcheck::rcmdcheck(args = .input_expr("INPUT_ARGS"), build_args = .input_expr("INPUT_BUILD_ARGS"), error_on = .input_expr("INPUT_ERROR_ON"), check_dir = .check_dir)
+        check_results <- rcmdcheck::rcmdcheck(args = .eval_input("INPUT_ARGS"), build_args = .eval_input("INPUT_BUILD_ARGS"), error_on = .eval_input("INPUT_ERROR_ON"), check_dir = .check_dir)
       shell: Rscript {0}
       env:
-        INPUT_CHECK_DIR: ${{ inputs.check-dir }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_BUILD_ARGS: ${{ inputs.build_args }}
         INPUT_ERROR_ON: ${{ inputs.error-on }}
+        INPUT_CHECK_DIR: ${{ inputs.check-dir }}
       working-directory: ${{ inputs.working-directory }}
 
     - name: Show testthat output
@@ -89,14 +92,14 @@ runs:
 
     - name: Upload check results
       if: ${{ (failure() && inputs.upload-results != 'never') || (inputs.upload-results != 'false' && inputs.upload-results != 'never') }}
-      uses: chainguard-actions/actions-upload-artifact@7d21b863ba4fc97f698d6c451875ee6cf043953a
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
         name: ${{ inputs.artifact-name || format('{0}-{1}-r{2}-{3}-results', runner.os, runner.arch, matrix.config.r, matrix.config.id || strategy.job-index ) }}
         path: ${{ steps.rcmdcheck.outputs.check-dir-path }}
 
     - name: Upload snapshots
       if: ${{ (failure() && inputs.upload-snapshots == 'always') || inputs.upload-snapshots != 'false' }}
-      uses: chainguard-actions/actions-upload-artifact@7d21b863ba4fc97f698d6c451875ee6cf043953a
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
         name: ${{ inputs.snapshot-artifact-name || format('{0}-{1}-r{2}-{3}-testthat-snapshots', runner.os, runner.arch, matrix.config.r, matrix.config.id || strategy.job-index ) }}
         path: ${{ steps.rcmdcheck.outputs.check-dir-path }}/**/tests*/testthat/_snaps

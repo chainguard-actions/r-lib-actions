@@ -1,3 +1,19 @@
+ # `v2.14.1` (2026-12-14)
+
+* `[setup-r]` has a new `install-macos-utils` input to control whether
+  qpdf, pkg-config, checkbashisms and ghostscript are installed with
+  Homebrew on macOS. The default, `"auto"`, skips them on x86_64 macOS,
+  where Homebrew would compile them from source, and only warns if the
+  installation fails. The Homebrew output is now shown in the log
+  (#1129).
+
+* `[setup-tinytex]` now sets `TEXLIVE_PREFER_OWN=1` on Windows, so
+  `tlmgr` uses its own bundled tools instead of the ones from Rtools.
+  This fixes `tlmgr install` hanging after `setup-r` (#1118).
+
+* `[setup-r]` now looks up the Rtools download URL in the R-hub
+  rversions API when `rtools-version` is set explicitly (#1121).
+
 # 'v2.14.0` (2026-09-21)
 
 * `[setup-r]`: `use-public-rspm: true` now sets up P3M (https://p3m.dev)

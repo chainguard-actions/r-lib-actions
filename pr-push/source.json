@@ -3,10 +3,15 @@
   "repo": "actions",
   "version": "v2",
   "path": "pr-push",
-  "commit_sha": "f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05",
+  "commit_sha": "1e03434f9fdf4224c0fdecbfa86c12cc9505979a",
   "url": "https://github.com/r-lib/actions",
-  "policy_sha": "d636be7e43ef829af6e853da6b3c7566db9f72fe",
+  "policy_sha": "374911c4be584df24e6da57af2d990570ef0f859",
   "test_policy_sha": "843adf9e4b8f85d0c08b27b9d0b09dd094b54702",
   "test_agent_version": "2",
-  "harden_agent_version": "2"
+  "harden_agent_version": "2",
+  "dist_artifact": {
+    "gcs_uri": "gs://patch-actions-node-artifacts/dist-artifacts/r-lib/actions/v2/sha256-bb5cceb8b9841d2ddecdb5a48818fe65297d79e7789d49973165b124947311db.tar.gz",
+    "sha256": "bb5cceb8b9841d2ddecdb5a48818fe65297d79e7789d49973165b124947311db",
+    "size_bytes": 647213
+  }
 }
