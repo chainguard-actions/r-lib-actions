@@ -1,2 +1,0 @@
-useDynLib(rchktest, .registration = TRUE)
-export(hello)

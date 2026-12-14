@@ -4,19 +4,19 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **r-lib--actions--setup-r-dependencies/v1** was hardened automatically. 6 finding(s) were identified and resolved across 2 iteration(s).
+Action **r-lib--actions--setup-r-dependencies/v1** was hardened automatically. 7 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
 ### script-injection (severity: high)
 
-Rule (a): the 'Install pak and query dependencies' step (shell: Rscript) puts an expression straight into the script: install.packages("pak", repos = "https://r-lib.github.io/p/pak/${{ inputs.pak-version }}/"). A pak-version value containing a double quote can break out of the R string and run arbitrary R code.
+Rule (a): the 'Install pak and query dependencies' step puts an expression straight into the Rscript run block: `install.packages("pak", repos = "https://r-lib.github.io/p/pak/${{ inputs.pak-version }}/")`. A crafted pak-version value can break out of the R string and run arbitrary R code. Fix: pass the input through an env: variable and read it with Sys.getenv().
 
 Locations:
 
@@ -24,16 +24,16 @@ Locations:
 
 ### script-injection (severity: high)
 
-Rule (a): the 'Install dependencies' step (shell: Rscript) puts expressions straight into the script: strsplit("${{ inputs.needs }}", ...) on line 54 and strsplit("${{ inputs.extra-packages }}", ...) on line 57. A crafted value can break out of the R string and run arbitrary R code.
+Rule (a): the 'Install dependencies' step puts expressions straight into the Rscript run block: `strsplit("${{ inputs.needs }}", ...)` and `strsplit("${{ inputs.extra-packages }}", ...)`. A crafted input can break out of the R string literal and run arbitrary R code. Fix: pass the inputs through env: variables and read them with Sys.getenv().
 
 Locations:
 
-- `action.yaml:54`
-- `action.yaml:57`
+- `action.yaml:53`
+- `action.yaml:56`
 
 ### unpinned-uses (severity: high)
 
-A composite step uses a version tag instead of a full commit SHA: 'uses: actions/cache@v2'.
+The composite step uses a mutable tag instead of a full commit SHA: `uses: actions/cache@v2`.
 
 Locations:
 
@@ -63,21 +63,69 @@ Locations:
 
 - `action.yml:57`
 
+### prior-fix (severity: high)
+
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed action.yaml without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/setup-r-dependencies/action.yaml b/setup-r-dependencies/action.yaml
+index 7451517..195e09d 100644
+--- a/setup-r-dependencies/action.yaml
++++ b/setup-r-dependencies/action.yaml
+@@ -25,9 +25,11 @@ runs:
+         run: |
+           cat("::group::Install pak\n")
+           options(pak.no_extra_messages = TRUE)
+-          install.packages("pak", repos = "https://r-lib.github.io/p/pak/${{ inputs.pak-version }}/")
++          install.packages("pak", repos = paste0("https://r-lib.github.io/p/pak/", Sys.getenv("PAK_VERSION"), "/"))
+           saveRDS(pak::pkg_deps("local::.", dependencies = TRUE), ".github/r-depends.rds")
+         shell: Rscript {0}
++        env:
++          PAK_VERSION: ${{ inputs.pak-version }}
+ 
+       - name: Get R and OS version
+         id: get-version
+@@ -51,10 +53,10 @@ runs:
+           cat("::group::Install dependencies\n")
+           options(pak.no_extra_messages = TRUE)
+           local_deps <- pak::local_dev_deps(dependencies = "all")[["ref"]]
+-          needs <- sprintf("Config/Needs/%s", strsplit("${{ inputs.needs }}", "[[:space:],]+")[[1]])
++          needs <- sprintf("Config/Needs/%s", strsplit(Sys.getenv("INPUT_NEEDS"), "[[:space:],]+")[[1]])
+           needs_deps <- pak::local_dev_deps(dependencies = needs)[["ref"]]
+           needs_only_deps <- setdiff(needs_deps, local_deps)
+-          extra_deps <- strsplit("${{ inputs.extra-packages }}", "[[:space:],]+")[[1]]
++          extra_deps <- strsplit(Sys.getenv("INPUT_EXTRA_PACKAGES"), "[[:space:],]+")[[1]]
+           if (Sys.info()[["sysname"]] == "Linux") {
+             pak::local_system_requirements(execute = TRUE)
+             for (dep in c(needs_only_deps, extra_deps)) {
+@@ -64,6 +66,9 @@ runs:
+           pak::pkg_install(c(local_deps, needs_only_deps, extra_deps, "sessioninfo"))
+           cat("::endgroup::\n")
+         shell: Rscript {0}
++        env:
++          INPUT_NEEDS: ${{ inputs.needs }}
++          INPUT_EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+ 
+       - name: Session info
+         run: |
+
+```
+
+Locations:
+
+- `action.yaml`
+
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** script-injection, unpinned-uses, static-inline-injection
+**Fixes applied:** script-injection, static-inline-injection, unpinned-uses, prior-fix
 
 **Notes:**
 
-I changed action.yaml so the three inputs no longer go straight into the R scripts. Each is now set in its step's env: block (PAK_VERSION, INPUT_NEEDS, INPUT_EXTRA_PACKAGES) and read with Sys.getenv(). The pak repo URL is built with paste0(). I also pinned actions/cache@v2 to its commit SHA 8492260343ad570701412c2f464a5877dc76bace, which I looked up rather than guessed. I haven't run the action. Behaviour should stay the same: Sys.getenv() returns "" for an empty input, and strsplit("", ...)[[1]] gives character(0), just as the old inline empty string did.
+I fixed all the findings in hardened/action/action.yaml. I haven't run the action to test it.
 
-### Iteration 2
-
-**Fixes applied:** unpinned-uses, script-injection, invalid-yaml
-
-**Notes:**
-
-Put back the corrupted line 40 as 'shell: Rscript {0}', which fixes the YAML parse error. Pinned actions/cache@v2 to 8492260343ad570701412c2f464a5877dc76bace (looked up, not guessed). The 'Install dependencies' step now reads the needs input with Sys.getenv("INPUT_NEEDS") instead of pasting the ${{ inputs.needs }} expression into the script.
+- **Script injection (pak version):** the 'Install pak and query dependencies' step now gets the input from a `PAK_VERSION` env var. The R code reads it with `Sys.getenv()` and joins it into the repo URL with `paste0()`, so the input is no longer pasted into an R string.
+- **Script injection (needs, extra packages):** the 'Install dependencies' step now gets these from `INPUT_NEEDS` and `INPUT_EXTRA_PACKAGES` env vars, read with `Sys.getenv()`. They are still split on spaces and commas as before. An empty input still produces no packages.
+- **Unpinned action:** `actions/cache@v2` is now pinned to commit `8492260343ad570701412c2f464a5877dc76bace`, with `# v2` kept as a comment. I looked up the commit from the tag rather than guessing it.
+- **Previous fix:** this is the same set of changes the earlier harden made, applied again.
 
